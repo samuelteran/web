@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Samuel Terán | REDES</title>
+    <!-- Librerías 3D y Estilos -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=200;300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #010103;
+            --accent-color: #ffffff;
+            --hud-color: #ff9d00; /* Naranja clásico de No Man's Sky */
+            --hud-cyan: #00f0ff;
+        }
+        body {
+            margin: 0;
+            background-color: var(--bg-color);
+            color: var(--accent-color);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            outline: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        /* Estilos de HUD retro-futuristas */
+        .hud-border {
+            border: 1px solid rgba(255, 157, 0, 0.25);
+            background: rgba(1, 1, 3, 0.75);
+            backdrop-filter: blur(8px);
+        }
+        .hud-text-orange {
+            color: var(--hud-color);
+            text-shadow: 0 0 5px rgba(255, 157, 0, 0.5);
+        }
+        .hud-text-cyan {
+            color: var(--hud-cyan);
+            text-shadow: 0 0 5px rgba(0, 240, 255, 0.5);
+        }
+        /* Animación de Warp / Motor de pulso */
+        @keyframes screenShake {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            10% { transform: translate(-2px, 1px) rotate(-0.5deg); }
+            20% { transform: translate(1px, -1px) rotate(0.5deg); }
+            30% { transform: translate(-1px, 2px) rotate(0deg); }
+            40% { transform: translate(2px, 1px) rotate(1deg); }
+            50% { transform: translate(-1px, -1px) rotate(-1deg); }
+            60% { transform: translate(2px, -2px) rotate(0deg); }
+            70% { transform: translate(-2px, 1px) rotate(0.5deg); }
+            80% { transform: translate(1px, 1px) rotate(-0.5deg); }
+            90% { transform: translate(-1px, -2px) rotate(1deg); }
+            100% { transform: translate(0, 0) rotate(0deg); }
+        }
+        .warp-active {
+            animation: screenShake 0.15s infinite;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden">
+
+    <!-- Canvas principal de renderizado 3D -->
+    <div id="canvas-container" class="absolute inset-0 z-0 transition-transform duration-300"></div>
+
+    <!-- INTERFAZ DEL CASCO / CABINA (HUD) -->
+    <div id="hud-root" class="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between p-6 md:p-8 select-none">
+        
+        <!-- CABEZAL SUPERIOR: Botón de retorno limpio -->
+        <header class="flex justify-between items-start w-full">
+            <div class="flex flex-col gap-2">
+                <a href="../" class="pointer-events-auto flex items-center gap-2 text-[10px] tracking-[0.3em] font-medium uppercase border border-[rgba(255,157,0,0.3)] bg-black/60 px-4 py-2 rounded text-white/80 hover:text-white hover:border-white/50 transition-all">
+                    ← RETORNAR A LA BASE
+                </a>
+            </div>
+            <div></div>
+        </header>
+
+        <!-- RETÍCULA DE ANÁLISIS EN EL CENTRO DE LA PANTALLA -->
+        <div id="center-reticle" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 flex items-center justify-center opacity-70 transition-opacity duration-300">
+            <!-- Anillo central de escaneo -->
+            <div class="absolute w-20 h-20 border border-[rgba(0,240,255,0.2)] rounded-full animate-ping" style="animation-duration: 4s;"></div>
+            <div class="absolute w-12 h-12 border-2 border-dashed border-[rgba(255,157,0,0.4)] rounded-full"></div>
+            <!-- Ángulos de mira del visor -->
+            <div class="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-[var(--hud-cyan)]"></div>
+            <div class="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-[var(--hud-cyan)]"></div>
+            <div class="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-[var(--hud-cyan)]"></div>
+            <div class="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-[var(--hud-cyan)]"></div>
+            
+            <div id="scan-marker" class="absolute text-[8px] font-mono hud-text-cyan tracking-widest translate-y-16">READY_TO_SCAN</div>
+        </div>
+
+        <!-- PANEL DE CONTROL FLOTANTE Y TELEMETRÍA -->
+        <main class="w-full flex flex-col md:flex-row justify-between items-end gap-6 mt-auto">
+            
+            <!-- PANEL IZQUIERDO: TELEMETRÍA DEL PLANETA ENFOCADO -->
+            <div id="telemetry-panel" class="hud-border p-5 rounded-lg border-l-4 border-l-[var(--hud-cyan)] w-full max-w-sm pointer-events-auto transform transition-all duration-500 translate-y-10 opacity-0">
+                <div class="flex justify-between items-center mb-3 pb-1 border-b border-white/10">
+                    <span id="tel-status" class="text-[9px] tracking-[0.2em] font-semibold hud-text-cyan">ANALIZANDO SECTOR...</span>
+                    <span id="tel-index" class="text-[9px] text-white/40 font-mono">PLANET_0</span>
+                </div>
+                
+                <h3 id="tel-name" class="text-2xl font-bold tracking-[0.15em] mb-1 font-mono text-white">PLANETA</h3>
+                <p id="tel-desc" class="text-xs text-white/70 leading-relaxed font-light mb-4">Información geológica y redes estelares.</p>
+                
+                <div class="grid grid-cols-2 gap-3 mb-4 font-mono text-[9px]">
+                    <div class="bg-white/5 p-2 rounded border border-white/5">
+                        <p class="text-white/40">ANÁLISIS DEL CLIMA</p>
+                        <p id="tel-climate" class="hud-text-orange font-bold">ESTABLE</p>
+                    </div>
+                    <div class="bg-white/5 p-2 rounded border border-white/5">
+                        <p class="text-white/40">RECURSO CLAVE</p>
+                        <p id="tel-resource" class="text-white/90">FOTOGRAFÍAS</p>
+                    </div>
+                </div>
+
+                <div class="flex gap-2">
+                    <a id="tel-action-btn" href="#" target="_blank" onclick="playBeep(800, 0.1)" class="flex-1 text-center bg-[var(--hud-cyan)] text-black hover:bg-cyan-300 transition-all text-[10px] font-bold tracking-[0.2em] py-2.5 rounded uppercase">
+                        INICIAR ENLACE DE RED
+                    </a>
+                    <button onclick="resetCameraView()" class="bg-white/10 hover:bg-white/20 p-2.5 rounded text-white border border-white/10">
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <!-- PANEL DERECHO: CONSOLA DE EXPLORACIÓN / SELECCIÓN DE ÓRBITAS -->
+            <div class="hud-border p-4 rounded-lg w-full max-w-xs pointer-events-auto flex flex-col gap-3">
+                <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                    <h4 class="text-[9px] tracking-[0.25em] font-bold hud-text-orange uppercase">PLANET_SCANNER.LOG</h4>
+                    <button onclick="triggerSystemScan()" class="pointer-events-auto text-[8px] bg-[var(--hud-cyan)] text-black font-bold px-2 py-0.5 rounded animate-pulse">ESCANEAR (C)</button>
+                </div>
+                
+                <!-- Lista ordenada de navegación estelar -->
+                <div class="flex flex-col gap-1 font-mono">
+                    <button onclick="selectPlanetById('instagram')" class="group w-full flex justify-between items-center p-2 rounded hover:bg-white/5 border border-transparent hover:border-white/10 transition-all text-left">
+                        <span class="text-[10px] tracking-wider text-white/80 group-hover:hud-text-cyan flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full" style="background-color: #E1306C"></span> Instagram
+                        </span>
+                        <span class="text-[9px] text-white/30 group-hover:text-white/80 transition-colors">ORBITAR →</span>
+                    </button>
+                    <button onclick="selectPlanetById('tiktok')" class="group w-full flex justify-between items-center p-2 rounded hover:bg-white/5 border border-transparent hover:border-white/10 transition-all text-left">
+                        <span class="text-[10px] tracking-wider text-white/80 group-hover:hud-text-cyan flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full" style="background-color: #25F4EE"></span> TikTok
+                        </span>
+                        <span class="text-[9px] text-white/30 group-hover:text-white/80 transition-colors">ORBITAR →</span>
+                    </button>
+                    <button onclick="selectPlanetById('facebook')" class="group w-full flex justify-between items-center p-2 rounded hover:bg-white/5 border border-transparent hover:border-white/10 transition-all text-left">
+                        <span class="text-[10px] tracking-wider text-white/80 group-hover:hud-text-cyan flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full" style="background-color: #1877F2"></span> Facebook
+                        </span>
+                        <span class="text-[9px] text-white/30 group-hover:text-white/80 transition-colors">ORBITAR →</span>
+                    </button>
+                    <button onclick="selectPlanetById('email')" class="group w-full flex justify-between items-center p-2 rounded hover:bg-white/5 border border-transparent hover:border-white/10 transition-all text-left">
+                        <span class="text-[10px] tracking-wider text-white/80 group-hover:hud-text-cyan flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full" style="background-color: #EA4335"></span> Email
+                        </span>
+                        <span class="text-[9px] text-white/30 group-hover:text-white/80 transition-colors">ORBITAR →</span>
+                    </button>
+                    <button onclick="selectPlanetById('whatsapp')" class="group w-full flex justify-between items-center p-2 rounded hover:bg-white/5 border border-transparent hover:border-white/10 transition-all text-left">
+                        <span class="text-[10px] tracking-wider text-white/80 group-hover:hud-text-cyan flex items-center gap-2 flex-1">
+                            <span class="w-1.5 h-1.5 rounded-full animate-ping" style="background-color: #25D366; animation-duration: 2s;"></span> Whatsapp
+                        </span>
+                        <span class="text-[8px] hud-text-cyan border border-[rgba(0,240,255,0.3)] rounded px-1 text-[7px]">DEEP SPACE</span>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- PUNTOS FLOTANTES (INDICADORES DE TITULOS DE CADA PLANETA QUE ENTRAN EN LA CÁMARA) -->
+    <div id="labels-container" class="absolute inset-0 pointer-events-none z-10"></div>
+
+    <script>
+        // CONFIGURACIÓN DE AUDIO SINTETIZADO (Web Audio API)
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // Pitido futurista
+        function playBeep(frequency, duration, type = 'sine') {
+            try {
+                initAudio();
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = type;
+                osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+                
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                console.log("No Audio Context access yet.");
+            }
+        }
+
+        // Efecto especial de sonido Warp
+        function playWarpSound() {
+            try {
+                initAudio();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 1.2);
+                
+                gain.gain.setValueAtTime(0.01, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.12, audioCtx.currentTime + 0.3);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.2);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.start();
+                osc.stop(audioCtx.currentTime + 1.2);
+            } catch (e) { }
+        }
+
+        // DATOS PLANETARIOS - ÓRBITAS CON DISTRIBUCIÓN CÓSMICA MASIVA
+        const REDES_DATA = [
+            {
+                id: 'instagram',
+                name: 'INSTAGRAM',
+                code: 'IG-833-SAM',
+                url: 'https://www.instagram.com/teransamuel/',
+                color: '#E1306C',
+                desc: 'Planeta de registro estético y biomas visuales. Alto contenido de instantáneas.',
+                climate: 'EXTREMO (VIBRANTE)',
+                resource: 'DIARIOS DE SAM',
+                orbitRadius: 18.0,
+                orbitSpeed: 0.003,
+                size: 0.8,
+                moons: [
+                    { radius: 0.12, distance: 1.3, speed: 0.02 }
+                ]
+            },
+            {
+                id: 'tiktok',
+                name: 'TIKTOK',
+                code: 'TT-025-SAM',
+                url: 'https://www.tiktok.com/@sam.teran',
+                color: '#25F4EE',
+                desc: 'Territorio hiperactivo de microfrecuencias. Detección de altos niveles de ruido.',
+                climate: 'TORMENTA DE BITS',
+                resource: 'VLOGS CORTOS',
+                orbitRadius: 30.0,
+                orbitSpeed: 0.0015,
+                size: 1.1,
+                moons: [
+                    { radius: 0.10, distance: 1.5, speed: 0.035 },
+                    { radius: 0.08, distance: 1.9, speed: 0.018 }
+                ]
+            },
+            {
+                id: 'facebook',
+                name: 'FACEBOOK',
+                code: 'FB-187-SAM',
+                url: 'https://www.facebook.com/',
+                color: '#1877F2',
+                desc: 'Planeta tecnológico con ruinas digitales antiguas. Gravedad estable.',
+                climate: 'PREDECIBLE',
+                resource: 'HISTORIAL ANCESTRAL',
+                orbitRadius: 42.0,
+                orbitSpeed: 0.0009,
+                size: 1.2,
+                moons: [
+                    { radius: 0.14, distance: 1.8, speed: 0.01 }
+                ]
+            },
+            {
+                id: 'email',
+                name: 'E-MAIL',
+                code: 'EM-404-SAM',
+                url: 'mailto:samuelfrancoteranheredia@gmail.com',
+                color: '#EA4335',
+                desc: 'Gigante gaseoso de comunicación constante. Alta radiación electromagnética.',
+                climate: 'PULSOS DE RADIO',
+                resource: 'PROPUESTAS PRO',
+                orbitRadius: 54.0,
+                orbitSpeed: 0.0006,
+                size: 1.3,
+                moons: [
+                    { radius: 0.11, distance: 1.9, speed: 0.008 }
+                ]
+            },
+            {
+                id: 'whatsapp',
+                name: 'WHATSAPP',
+                code: 'WA-099-DEEP',
+                url: 'https://wa.me/59179356380',
+                color: '#25D366',
+                desc: 'Anomalía oculta en los límites del espacio profundo. Canal encriptado directo.',
+                climate: 'ENCRIPTADO ABSOLUTO',
+                resource: 'CONEXIÓN INMEDIATA',
+                orbitRadius: 72.0,
+                orbitSpeed: 0.0004,
+                size: 0.7,
+                moons: [
+                    { radius: 0.09, distance: 1.2, speed: 0.04 }
+                ]
+            }
+        ];
+
+        let scene, camera, renderer, stars, sunMesh;
+        let starVelocity = 0.005; // Velocidad de las estrellas
+        let planets = [];
+        let raycaster, mouse;
+        
+        // Control de orientación mediante arrastre
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let spaceRotation = { x: 0.3, y: 0.5 }; // Ángulo inclinado inicial
+        let targetSpaceRotation = { x: 0.3, y: 0.5 };
+        
+        // Gestión de foco de la cámara en el espacio
+        let focusedPlanet = null;
+        let cameraTarget = new THREE.Vector3(0, 0, 0);
+        let currentLookAt = new THREE.Vector3(0, 0, 0); // Vector de telemetría de mirada suave corregido
+        
+        // Posición de la cámara inicial aérea e inclinada por defecto
+        let cameraTargetPosition = new THREE.Vector3(0, 20, 60); 
+        const originalCameraPos = new THREE.Vector3(0, 25, 75);
+        
+        const container = document.getElementById('canvas-container');
+        const labelsContainer = document.getElementById('labels-container');
+        const telemetryPanel = document.getElementById('telemetry-panel');
+        const centerReticle = document.getElementById('center-reticle');
+
+        // Genera retratos procedurales tipo Polaroid para las lunas
+        function createProceduralMoonTexture(networkId, index) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 128, 128);
+            ctx.fillStyle = '#0a0b0d';
+            ctx.fillRect(8, 8, 112, 96);
+
+            const grad = ctx.createLinearGradient(8, 8, 120, 104);
+            if (networkId === 'instagram') {
+                grad.addColorStop(0, '#515bd4');
+                grad.addColorStop(0.5, '#dd2a7b');
+                grad.addColorStop(1, '#fccc63');
+            } else if (networkId === 'tiktok') {
+                grad.addColorStop(0, '#000000');
+                grad.addColorStop(0.6, '#25f4ee');
+                grad.addColorStop(1, '#fe2c55');
+            } else {
+                grad.addColorStop(0, '#111827');
+                grad.addColorStop(1, '#1f2937');
+            }
+            ctx.fillStyle = grad;
+            ctx.fillRect(8, 8, 112, 96);
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+            ctx.beginPath();
+            ctx.arc(64, 55, 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(64, 110, 35, Math.PI, 0);
+            ctx.fill();
+
+            ctx.fillStyle = '#1f2937';
+            ctx.font = 'bold 8px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`SAM-PHOTO-0${index+1}`, 64, 116);
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // Textura planetaria procedural
+        function createProceduralPlanetTexture(data) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#020204';
+            ctx.fillRect(0, 0, 512, 512);
+
+            const grad = ctx.createLinearGradient(0, 0, 512, 512);
+            if (data.id === 'instagram') {
+                grad.addColorStop(0, '#3f5efb');
+                grad.addColorStop(0.5, '#fc466b');
+                grad.addColorStop(1, '#ffc3a0');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 512, 512);
+                ctx.fillStyle = 'rgba(255,255,255,0.1)';
+                for(let i=0; i<10; i++) ctx.fillRect(0, i*50, 512, 20);
+            } else if (data.id === 'tiktok') {
+                ctx.fillStyle = '#050508';
+                ctx.fillRect(0, 0, 512, 512);
+                ctx.strokeStyle = '#25f4ee';
+                ctx.lineWidth = 3;
+                for(let i=0; i<10; i++) {
+                    ctx.beginPath();
+                    ctx.arc(256, 256, 30 + i*40, 0, Math.PI*2);
+                    ctx.stroke();
+                }
+                ctx.strokeStyle = '#fe2c55';
+                ctx.lineWidth = 1;
+                for(let i=0; i<8; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, i*64);
+                    ctx.lineTo(512, i*64);
+                    ctx.stroke();
+                }
+            } else if (data.id === 'facebook') {
+                grad.addColorStop(0, '#1877F2');
+                grad.addColorStop(1, '#041f47');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 512, 512);
+                ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+                ctx.lineWidth = 2;
+                for(let i=0; i<12; i++) {
+                    ctx.strokeRect(Math.random()*400, Math.random()*400, 80, 80);
+                }
+            } else if (data.id === 'email') {
+                grad.addColorStop(0, '#ea4335');
+                grad.addColorStop(1, '#3b0d06');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 512, 512);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+                for(let i=0; i<12; i++) {
+                    ctx.beginPath();
+                    ctx.arc(Math.random()*512, Math.random()*512, Math.random()*30, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            } else {
+                ctx.fillStyle = '#02180c';
+                ctx.fillRect(0, 0, 512, 512);
+                ctx.fillStyle = '#25d366';
+                ctx.font = '10px monospace';
+                for(let i=0; i<50; i++) {
+                    ctx.fillText('0101', Math.random()*512, Math.random()*512);
+                }
+            }
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // Constructor físico del planeta
+        function buildPlanetaryBody(data) {
+            const group = new THREE.Group();
+            const planetTex = createProceduralPlanetTexture(data);
+
+            const geometry = new THREE.IcosahedronGeometry(data.size, 4);
+            const material = new THREE.MeshPhysicalMaterial({
+                map: planetTex,
+                roughness: 0.35,
+                metalness: 0.1,
+                clearcoat: 0.8,
+                clearcoatRoughness: 0.2
+            });
+            const mesh = new THREE.Mesh(geometry, material);
+            group.add(mesh);
+
+            const atmosGeom = new THREE.SphereGeometry(data.size * 1.08, 32, 32);
+            const atmosMat = new THREE.MeshBasicMaterial({
+                color: new THREE.Color(data.color),
+                transparent: true,
+                opacity: 0.2,
+                blending: THREE.AdditiveBlending,
+                side: THREE.BackSide
+            });
+            const atmosMesh = new THREE.Mesh(atmosGeom, atmosMat);
+            group.add(atmosMesh);
+
+            const ringGeom = new THREE.RingGeometry(data.size * 1.2, data.size * 1.5, 32);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: new THREE.Color(data.color),
+                transparent: true,
+                opacity: 0.3,
+                side: THREE.DoubleSide,
+                wireframe: true
+            });
+            const ring = new THREE.Mesh(ringGeom, ringMat);
+            ring.rotation.x = Math.PI / 2;
+            group.add(ring);
+
+            return group;
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x010103, 0.008);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 400);
+            camera.position.copy(originalCameraPos);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.3;
+            container.appendChild(renderer.domElement);
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+            
+            const sunLight = new THREE.PointLight(0xfff0dd, 2.5, 200);
+            sunLight.position.set(0, 0, 0);
+            scene.add(sunLight);
+
+            const leftLight = new THREE.DirectionalLight(0x00ffff, 1.2);
+            leftLight.position.set(-30, 20, -10);
+            scene.add(leftLight);
+
+            const rightLight = new THREE.DirectionalLight(0xff00ff, 0.8);
+            rightLight.position.set(30, -20, 10);
+            scene.add(rightLight);
+
+            setupSpaceEngine();
+            setupSystemPlanets();
+
+            window.addEventListener('click', onSceneClick);
+            window.addEventListener('keydown', (e) => {
+                if (e.key.toLowerCase() === 'c') {
+                    triggerSystemScan();
+                }
+            });
+
+            window.addEventListener('resize', onWindowResize);
+            renderer.domElement.addEventListener('mousedown', onMouseDown);
+            renderer.domElement.addEventListener('mouseup', onMouseUp);
+            renderer.domElement.addEventListener('mousemove', onMouseMove);
+
+            renderer.domElement.addEventListener('touchstart', onTouchStart, { passive: true });
+            renderer.domElement.addEventListener('touchend', onTouchEnd);
+            renderer.domElement.addEventListener('touchmove', onTouchMove, { passive: true });
+
+            animate();
+        }
+
+        // Genera el manto estelar idéntico al de la página principal (2000 estrellas delicadas)
+        // Corregido: Se esparcen sobre un rango mucho mayor en lugar de concentrarse en el medio
+        function setupSpaceEngine() {
+            const count = 10000; // Total de estrellas consistente con index.html
+            const geom = new THREE.BufferGeometry();
+            const posArray = new Float32Array(count * 3);
+
+            for (let i = 0; i < count * 3; i++) {
+                // Multiplicado por 350 en lugar de 20 para dispersarlas por todo el cosmos gigante de forma homogénea
+                posArray[i] = (Math.random() - 0.5) * 350; 
+            }
+
+            geom.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+
+            const material = new THREE.PointsMaterial({
+                size: 0.25, // Tamaño ultra delicado idéntico a index.html
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.8, // Opacidad idéntica a index.html
+                blending: THREE.AdditiveBlending
+            });
+
+            stars = new THREE.Points(geom, material);
+            scene.add(stars);
+
+            // INTENTAR CARGAR SOL GLB O GENERAR UNO PROCEDURAL
+            const loader = new THREE.GLTFLoader();
+            loader.load(
+                '../objeto3d/sol.glb',
+                (gltf) => {
+                    sunMesh = gltf.scene;
+                    const box = new THREE.Box3().setFromObject(sunMesh);
+                    const size = new THREE.Vector3();
+                    box.getSize(size);
+                    const maxDim = Math.max(size.x, size.y, size.z);
+                    const scaleFactor = 4.5 / maxDim;
+                    sunMesh.scale.set(scaleFactor, scaleFactor, scaleFactor);
+                    scene.add(sunMesh);
+                },
+                undefined,
+                () => {
+                    // Sol procedural majestuoso de respaldo
+                    const sunGroup = new THREE.Group();
+                    
+                    const sunGeom = new THREE.SphereGeometry(2.2, 32, 32);
+                    const sunMat = new THREE.MeshBasicMaterial({
+                        color: 0xffd23f,
+                        transparent: true,
+                        opacity: 0.98
+                    });
+                    const core = new THREE.Mesh(sunGeom, sunMat);
+                    sunGroup.add(core);
+
+                    const glowGeom = new THREE.SphereGeometry(2.9, 32, 32);
+                    const glowMat = new THREE.MeshBasicMaterial({
+                        color: 0xff5500,
+                        transparent: true,
+                        opacity: 0.45,
+                        blending: THREE.AdditiveBlending,
+                        side: THREE.BackSide
+                    });
+                    const glow = new THREE.Mesh(glowGeom, glowMat);
+                    sunGroup.add(glow);
+
+                    const plasmaGeom = new THREE.TorusGeometry(3.6, 0.06, 16, 100);
+                    const plasmaMat = new THREE.MeshBasicMaterial({
+                        color: 0xff2a00,
+                        transparent: true,
+                        opacity: 0.65,
+                        blending: THREE.AdditiveBlending
+                    });
+                    const plasmaRing = new THREE.Mesh(plasmaGeom, plasmaMat);
+                    plasmaRing.rotation.x = Math.PI / 2;
+                    sunGroup.add(plasmaRing);
+
+                    sunMesh = sunGroup;
+                    scene.add(sunMesh);
+                }
+            );
+        }
+
+        function setupSystemPlanets() {
+            REDES_DATA.forEach((data) => {
+                const orbitAnchor = new THREE.Group();
+                scene.add(orbitAnchor);
+
+                const orbitGeom = new THREE.RingGeometry(data.orbitRadius - 0.04, data.orbitRadius + 0.04, 128);
+                const orbitMat = new THREE.MeshBasicMaterial({
+                    color: new THREE.Color(data.color),
+                    transparent: true,
+                    opacity: 0.06,
+                    side: THREE.DoubleSide
+                });
+                const orbitRing = new THREE.Mesh(orbitGeom, orbitMat);
+                orbitRing.rotation.x = Math.PI / 2;
+                scene.add(orbitRing);
+
+                const planetGroup = new THREE.Group();
+                planetGroup.position.x = data.orbitRadius;
+                orbitAnchor.add(planetGroup);
+
+                const planetaryBody = buildPlanetaryBody(data);
+                planetGroup.add(planetaryBody);
+
+                const moonsList = [];
+                data.moons.forEach((moonData, idx) => {
+                    const moonAnchor = new THREE.Group();
+                    planetGroup.add(moonAnchor);
+
+                    const simulatedPhotoTex = createProceduralMoonTexture(data.id, idx);
+                    const moonMat = new THREE.MeshPhysicalMaterial({
+                        map: simulatedPhotoTex,
+                        roughness: 0.3,
+                        clearcoat: 0.8
+                    });
+
+                    const moonGeom = new THREE.SphereGeometry(moonData.radius, 16, 16);
+                    const moonMesh = new THREE.Mesh(moonGeom, moonMat);
+                    moonMesh.position.x = moonData.distance;
+                    moonAnchor.add(moonMesh);
+
+                    const moonOrbitGeom = new THREE.RingGeometry(moonData.distance - 0.01, moonData.distance + 0.01, 32);
+                    const moonOrbitMat = new THREE.MeshBasicMaterial({
+                        color: 0x00f0ff,
+                        transparent: true,
+                        opacity: 0.15,
+                        side: THREE.DoubleSide
+                    });
+                    const moonOrbit = new THREE.Mesh(moonOrbitGeom, moonOrbitMat);
+                    moonOrbit.rotation.x = Math.PI / 2;
+                    planetGroup.add(moonOrbit);
+
+                    moonsList.push({
+                        anchor: moonAnchor,
+                        speed: moonData.speed,
+                        angle: Math.random() * Math.PI * 2
+                    });
+                });
+
+                planets.push({
+                    id: data.id,
+                    name: data.name,
+                    code: data.code,
+                    url: data.url,
+                    color: data.color,
+                    desc: data.desc,
+                    climate: data.climate,
+                    resource: data.resource,
+                    orbitAnchor: orbitAnchor,
+                    planetGroup: planetGroup,
+                    moons: moonsList,
+                    angle: Math.random() * Math.PI * 2,
+                    orbitSpeed: data.orbitSpeed,
+                    orbitRadius: data.orbitRadius,
+                    size: data.size
+                });
+
+                createHUDIndicator(data);
+            });
+        }
+
+        function createHUDIndicator(data) {
+            const el = document.createElement('div');
+            el.id = `label-${data.id}`;
+            el.className = 'absolute pointer-events-auto cursor-pointer flex flex-col items-center gap-1 transition-opacity duration-300';
+            
+            el.innerHTML = `
+                <div onclick="selectPlanetById('${data.id}')" class="bg-black/80 border border-[rgba(255,157,0,0.4)] px-3 py-1 hover:border-white/80 transition-all font-mono text-[9px] text-white flex items-center gap-1.5 rounded">
+                    <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${data.color}"></span>
+                    <span>${data.name}</span>
+                </div>
+                <div class="w-0.5 h-4 bg-orange-500/30"></div>
+            `;
+            labelsContainer.appendChild(el);
+        }
+
+        let isWarping = false;
+
+        function startWarpSequence(onComplete) {
+            isWarping = true;
+            playWarpSound();
+
+            document.body.classList.add('warp-active');
+            document.getElementById('scan-marker').textContent = 'PULSE_ENGINE_ACTIVE';
+            document.getElementById('scan-marker').className = 'absolute text-[8px] font-mono hud-text-orange tracking-widest translate-y-16 animate-pulse';
+
+            starVelocity = 0.25;
+
+            setTimeout(() => {
+                document.body.classList.remove('warp-active');
+                isWarping = false;
+                starVelocity = 0.005;
+                document.getElementById('scan-marker').textContent = 'SECTOR_LOCATED';
+                document.getElementById('scan-marker').className = 'absolute text-[8px] font-mono hud-text-cyan tracking-widest translate-y-16';
+                playBeep(900, 0.15);
+                if (onComplete) onComplete();
+            }, 1100);
+        }
+
+        function selectPlanetById(id) {
+            const planet = planets.find(p => p.id === id);
+            if (!planet) return;
+
+            if (focusedPlanet === planet) {
+                window.open(planet.url, '_blank');
+                return;
+            }
+
+            playBeep(440, 0.08);
+
+            // Desvanecer la retícula central del Sol para que no se interponga en el primer plano del planeta
+            if (centerReticle) centerReticle.style.opacity = '0';
+
+            // Asignar planeta enfocado
+            focusedPlanet = planet;
+
+            startWarpSequence(() => {
+                document.getElementById('tel-name').innerText = planet.name;
+                document.getElementById('tel-name').style.color = planet.color;
+                document.getElementById('tel-desc').innerText = planet.desc;
+                document.getElementById('tel-climate').innerText = planet.climate;
+                document.getElementById('tel-resource').innerText = planet.resource;
+                document.getElementById('tel-index').innerText = planet.code;
+                document.getElementById('tel-action-btn').href = planet.url;
+
+                telemetryPanel.classList.remove('opacity-0', 'translate-y-10');
+
+                planets.forEach(p => {
+                    const l = document.getElementById(`label-${p.id}`);
+                    if (l) {
+                        l.style.opacity = p.id === id ? '1' : '0.1';
+                    }
+                });
+            });
+        }
+
+        function resetCameraView() {
+            focusedPlanet = null;
+            playBeep(300, 0.1);
+            
+            telemetryPanel.classList.add('opacity-0', 'translate-y-10');
+            document.getElementById('scan-marker').textContent = 'READY_TO_SCAN';
+
+            // Volver a mostrar retícula central
+            if (centerReticle) centerReticle.style.opacity = '0.7';
+
+            cameraTargetPosition.copy(originalCameraPos);
+            cameraTarget.set(0, 0, 0);
+
+            planets.forEach(p => {
+                const l = document.getElementById(`label-${p.id}`);
+                if (l) l.style.opacity = '1';
+            });
+        }
+
+        function triggerSystemScan() {
+            playBeep(600, 0.4, 'triangle');
+            const scanMarker = document.getElementById('scan-marker');
+            scanMarker.textContent = 'SCANNING_SYSTEM...';
+            scanMarker.className = 'absolute text-[8px] font-mono hud-text-orange tracking-widest translate-y-16 animate-pulse';
+
+            setTimeout(() => {
+                scanMarker.textContent = 'SCAN_COMPLETE: 5 BODIES';
+                scanMarker.className = 'absolute text-[8px] font-mono hud-text-cyan tracking-widest translate-y-16';
+                playBeep(1200, 0.08);
+            }, 1000);
+        }
+
+        function onMouseDown(e) {
+            isDragging = true;
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        }
+
+        function onMouseMove(e) {
+            const deltaX = e.clientX - previousMousePosition.x;
+            const deltaY = e.clientY - previousMousePosition.y;
+
+            if (isDragging && !focusedPlanet) {
+                targetSpaceRotation.y += deltaX * 0.003;
+                targetSpaceRotation.x += deltaY * 0.002;
+            }
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        }
+
+        function onMouseUp() {
+            isDragging = false;
+        }
+
+        function onTouchStart(e) {
+            if (e.touches.length === 1) {
+                isDragging = true;
+                previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }
+        }
+
+        function onTouchMove(e) {
+            if (isDragging && e.touches.length === 1 && !focusedPlanet) {
+                const deltaX = e.touches[0].clientX - previousMousePosition.x;
+                const deltaY = e.touches[0].clientY - previousMousePosition.y;
+                targetSpaceRotation.y += deltaX * 0.004;
+                targetSpaceRotation.x += deltaY * 0.003;
+                previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }
+        }
+
+        function onTouchEnd() {
+            isDragging = false;
+        }
+
+        function onSceneClick(e) {
+            if (e.target.closest('main') || e.target.closest('header') || e.target.closest('.hud-border') || e.target.closest('button')) {
+                return;
+            }
+
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+
+            const clickMeshes = [];
+            planets.forEach(p => {
+                p.planetGroup.traverse(node => {
+                    if (node.isMesh) clickMeshes.push(node);
+                });
+            });
+
+            const intersects = raycaster.intersectObjects(clickMeshes);
+
+            if (intersects.length > 0) {
+                let node = intersects[0].object;
+                let found = null;
+                while (node.parent && !found) {
+                    found = planets.find(p => p.planetGroup === node.parent || p.planetGroup === node.parent.parent);
+                    node = node.parent;
+                }
+                if (found) {
+                    selectPlanetById(found.id);
+                    return;
+                }
+            }
+
+            if (focusedPlanet && !e.target.closest('.interactive')) {
+                resetCameraView();
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // 1. Estrellas continuas en movimiento pasivo y Warp
+            if (stars) {
+                // Hacemos rotar pasivamente las estrellas para dar vida al cosmos idéntico a index.html
+                stars.rotation.y += 0.0002;
+                
+                const positions = stars.geometry.attributes.position.array;
+                for (let i = 2; i < positions.length; i += 3) {
+                    positions[i] += warpVelocity();
+                    // Expandido el límite del túnel para abarcar el volumen de órbita gigante
+                    if (positions[i] > 180) {
+                        positions[i] = -180;
+                    }
+                }
+                stars.geometry.attributes.position.needsUpdate = true;
+            }
+
+            function warpVelocity() {
+                return isWarping ? 0.8 : 0.0001; // Velocidades ajustadas a la escala de estrellas sutiles
+            }
+
+            // Rotación del Sol
+            if (sunMesh) {
+                sunMesh.rotation.y += 0.002;
+                if (sunMesh.children && sunMesh.children[1]) {
+                    const pulseTime = Date.now() * 0.001;
+                    const scalePulse = 1.0 + Math.sin(pulseTime * 2) * 0.03;
+                    sunMesh.children[1].scale.set(scalePulse, scalePulse, scalePulse);
+                }
+            }
+
+            // 2. Rotación orbital suave
+            if (!focusedPlanet) {
+                spaceRotation.y += (targetSpaceRotation.y - spaceRotation.y) * 0.04;
+                spaceRotation.x += (targetSpaceRotation.x - spaceRotation.x) * 0.04;
+                targetSpaceRotation.y += 0.0003;
+            }
+
+            scene.rotation.y = spaceRotation.y;
+            scene.rotation.x = spaceRotation.x;
+
+            const temp2D = new THREE.Vector3();
+            const widthHalf = window.innerWidth / 2;
+            const heightHalf = window.innerHeight / 2;
+
+            // 3. Traslación alrededor del Sol central
+            planets.forEach((p) => {
+                if (focusedPlanet !== p) {
+                    p.angle += p.orbitSpeed;
+                }
+                
+                p.planetGroup.position.x = Math.cos(p.angle) * p.orbitRadius;
+                p.planetGroup.position.z = Math.sin(p.angle) * p.orbitRadius;
+
+                p.planetGroup.children[0].rotation.y += 0.005;
+
+                p.moons.forEach((moon) => {
+                    moon.angle += moon.speed;
+                    moon.anchor.rotation.y = moon.angle;
+                });
+
+                // PROYECCIÓN HUD 2D
+                p.planetGroup.getWorldPosition(temp2D);
+                temp2D.project(camera);
+
+                const x = (temp2D.x * widthHalf) + widthHalf;
+                const y = -(temp2D.y * heightHalf) + heightHalf;
+
+                const labelDiv = document.getElementById(`label-${p.id}`);
+
+                if (temp2D.z > 1.0) {
+                    if (labelDiv) labelDiv.style.display = 'none';
+                } else {
+                    if (labelDiv) {
+                        labelDiv.style.display = 'flex';
+                        labelDiv.style.left = `${x}px`;
+                        labelDiv.style.top = `${y - 45}px`;
+                    }
+                }
+            });
+
+            // 4. SEGUIMIENTO MATRICIAL CORREGIDO: La cámara persigue el objetivo de telemetría y bloquea la mirada 100% sobre él
+            if (focusedPlanet) {
+                const worldPos = new THREE.Vector3();
+                focusedPlanet.planetGroup.getWorldPosition(worldPos);
+                cameraTarget.copy(worldPos); // El objetivo es la posición exacta del planeta
+
+                // Zoom extra cercano y plano espectacular directo al planeta (Primer plano absoluto centrado)
+                const zoomFactor = focusedPlanet.size * 2.8; 
+                const zoomOffset = new THREE.Vector3(0, zoomFactor * 0.15, zoomFactor * 1.2);
+                
+                // Rotamos el offset para coincidir con la orientación de arrastre actual
+                zoomOffset.applyEuler(new THREE.Euler(spaceRotation.x, spaceRotation.y, 0));
+                cameraTargetPosition.copy(worldPos).add(zoomOffset);
+            }
+
+            // Interpolación de posición de la cámara
+            camera.position.lerp(cameraTargetPosition, 0.06);
+            
+            // Suavizado dinámico de la mirada (LookAt) directo y acoplado al planeta seleccionado
+            currentLookAt.lerp(cameraTarget, 0.06);
+            camera.lookAt(currentLookAt);
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        window.onload = function() {
+            init();
+        };
+    </script>
+</body>
+</html>

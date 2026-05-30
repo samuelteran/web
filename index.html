@@ -7,7 +7,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=200;300;400;700&display=swap" rel="stylesheet">
     <style>
         :root {
             --bg-color: #050505;
@@ -73,11 +73,29 @@
             text-transform: uppercase;
             border-bottom: 1px solid transparent;
             transition: all 0.3s ease;
+            user-select: none;
         }
         .menu-btn:hover {
             border-bottom: 1px solid white;
             opacity: 0.7;
         }
+
+        /* Estilos de las opciones del menú modal */
+        .menu-item {
+            font-weight: 300;
+            font-size: 0.85rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: rgba(255, 255, 255, 0.6);
+            border-bottom: 1px solid transparent;
+            transition: all 0.3s ease;
+            text-decoration: none;
+        }
+        .menu-item:hover {
+            color: #ffffff;
+            border-bottom: 1px solid white;
+        }
+
         .profile-img {
             width: 65px;
             height: 65px;
@@ -131,9 +149,27 @@
 
     <div id="canvas-container" class="fixed inset-0"></div>
 
+    <!-- VENTANA MODAL FLOTANTE (SEMI-TRANSPARENTE) -->
+    <div id="menu-modal" class="fixed inset-0 z-50 flex items-center justify-center opacity-0 pointer-events-none transition-all duration-500 bg-black/40 backdrop-blur-md">
+        <!-- Tarjeta del menú -->
+        <div id="modal-card" class="bg-black/65 border border-white/10 p-12 rounded-2xl w-[85%] max-w-xs flex flex-col items-center gap-8 shadow-2xl relative transition-transform duration-500 scale-95">
+            <!-- Botón Cerrar -->
+            <button id="close-btn" class="absolute top-4 right-5 text-[10px] tracking-widest uppercase text-white/40 hover:text-white transition-all">Cerrar</button>
+            
+            <!-- Enlaces del Menú corregidos para compatibilidad local y de producción -->
+            <div class="flex flex-col items-center gap-6 mt-4 w-full">
+                <a href="fotos/" class="menu-item">Fotos</a>
+                <a href="yo/" class="menu-item">Sobre Mi</a>
+                <a href="trabajo/" class="menu-item">Mi Trabajo</a>
+                <a href="redes/" class="menu-item">Mis Redes</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Capa de interfaz original -->
     <div class="ui-layer">
         <div class="flex justify-end items-start w-full">
-            <div class="menu-btn interactive">Menu</div>
+            <div id="menu-btn" class="menu-btn interactive">Menu</div>
         </div>
 
         <div class="max-w-xl mb-12 fade-in">
@@ -155,17 +191,46 @@
     </div>
 
     <script>
+        const menuBtn = document.getElementById('menu-btn');
+        const menuModal = document.getElementById('menu-modal');
+        const modalCard = document.getElementById('modal-card');
+        const closeBtn = document.getElementById('close-btn');
+
+        // Función para abrir la ventana
+        function openMenu() {
+            menuModal.classList.remove('opacity-0', 'pointer-events-none');
+            menuModal.classList.add('opacity-100', 'pointer-events-auto');
+            modalCard.classList.remove('scale-95');
+            modalCard.classList.add('scale-100');
+        }
+
+        // Función para cerrar la ventana
+        function closeMenu() {
+            menuModal.classList.remove('opacity-100', 'pointer-events-auto');
+            menuModal.classList.add('opacity-0', 'pointer-events-none');
+            modalCard.classList.remove('scale-100');
+            modalCard.classList.add('scale-95');
+        }
+
+        menuBtn.addEventListener('click', openMenu);
+        closeBtn.addEventListener('click', closeMenu);
+
+        // Cerrar si hace clic en el fondo semitransparente (fuera de la tarjeta)
+        menuModal.addEventListener('click', (e) => {
+            if (e.target === menuModal) {
+                closeMenu();
+            }
+        });
+
         // Lógica del Contador de Visitas
         async function getVisits() {
             try {
-                // Nota: Reemplaza 'samuelteranweb' con un nombre único para tu sitio
                 const namespace = "samuelteran.github.io";
                 const key = "home";
                 const response = await fetch(`https://api.countapi.xyz/hit/${namespace}/${key}`);
                 const data = await response.json();
                 document.getElementById('count-number').innerText = data.value.toLocaleString();
             } catch (error) {
-                // Si la API falla, ocultamos el contador o ponemos un número estático
                 document.getElementById('count-number').innerText = "1,024"; 
                 console.error("Error cargando contador:", error);
             }
