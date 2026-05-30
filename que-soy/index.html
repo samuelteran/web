@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QUÉ SOY | Samuel Terán</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #050505;
+            --accent-color: #ffffff;
+        }
+        body {
+            margin: 0;
+            background-color: var(--bg-color);
+            color: var(--accent-color);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+        canvas { position: fixed; top: 0; left: 0; z-index: -1; pointer-events: none; }
+
+        .phrase-block {
+            opacity: 0;
+            transform: translateY(40px);
+            transition: all 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+            margin-bottom: 6rem;
+        }
+        .phrase-block.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .text-gradient {
+            background: linear-gradient(to right, #fff, #555);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        #progress-bar {
+            position: fixed;
+            top: 0; left: 0;
+            height: 2px;
+            background: white;
+            width: 0%;
+            z-index: 100;
+        }
+
+        .back-btn {
+            position: fixed;
+            top: 2rem;
+            left: 2rem;
+            font-size: 0.7rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            z-index: 50;
+            mix-blend-mode: difference;
+        }
+
+        #custom-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 2rem;
+            border-radius: 2rem;
+            z-index: 200;
+            text-align: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            width: 90%;
+            max-width: 400px;
+        }
+
+        #custom-message.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        ::-webkit-scrollbar { width: 0px; }
+    </style>
+</head>
+<body>
+    <div id="progress-bar"></div>
+    
+    <div id="custom-message">
+        <p class="text-xl font-light mb-6">"Mentira, ya quisiera yo vivir de mostrar la pinga"</p>
+        <button onclick="closeMessage()" class="px-6 py-2 bg-white text-black text-xs font-bold tracking-widest rounded-full uppercase">Cerrar</button>
+    </div>
+
+    <a href="/" class="back-btn opacity-50 hover:opacity-100 transition-opacity">← REGRESAR</a>
+
+    <section class="min-h-screen flex flex-col justify-center items-center px-6 text-center">
+        <h2 class="text-xs uppercase tracking-[0.5em] mb-4 opacity-50">Biografía No Autorizada</h2>
+        <h1 class="text-5xl md:text-8xl font-extralight tracking-tighter mb-8">Sobre Mí, <br><span class="italic font-normal">El Hombre.</span></h1>
+        <p class="text-sm opacity-40 animate-bounce mt-12">DESLIZA HACIA EL ESPACIO PROFUNDO</p>
+    </section>
+
+    <main class="max-w-3xl mx-auto px-8 pb-64">
+        
+        <div class="phrase-block text-2xl md:text-4xl font-extralight leading-tight">
+            Cuando nació perdió la vergüenza.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight opacity-80">
+            En kinder siempre hacia propuestas indecentes a las niñas: <span class="text-white font-normal">“te doy mi lechita”</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Su primer beso se lo dieron <span class="italic">5 chicas</span> en clase de Labores, aun no recuerda cuál fue la primera, tampoco recuerda sus nombres.
+        </div>
+
+        <div class="phrase-block text-4xl md:text-6xl font-bold tracking-tighter text-gradient">
+            A los 14 se dio cuenta que era la oveja peluda de la familia.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight border-l border-white/20 pl-8">
+            De adolescente fue narcisista, ególatra, machista, y mamón, pero <span class="underline decoration-1 underline-offset-8">nunca una estrella porno.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-2xl font-extralight opacity-60 italic">
+            Odió todo lo que estaba de moda para adolescentes, y ahora siendo viejo, lo adora.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Su sentido del humor era considerado por muchos como <span class="bg-white text-black px-2">“maldito enfermo”</span>, pero él insistía que simplemente vivía adelantado a su época. Época la cual, es hoy.
+        </div>
+
+        <div class="phrase-block text-2xl md:text-5xl font-extralight leading-none">
+            Una vez faltó dos días a clases… <br>Ahora esos días se lo conocen como <span class="font-bold">Sábado y Domingo.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Sam no aprendió en el colegio, ni la calle <span class="text-gradient font-bold">el colegio y la calle aprendieron de Sam.</span>
+        </div>
+
+        <div class="phrase-block text-lg md:text-2xl font-extralight opacity-50">
+            A veces, despierta de noche sudando y gritando el nombre de su novia.
+        </div>
+
+        <div class="phrase-block text-xl md:text-2xl font-extralight opacity-60 italic">
+            Si mira a otra mujer, cierra los ojos, y si sueña con otra mujer, los abre, fiel ya tu sape.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            A pesar de estar en la flor de la vida, <span class="italic">se siente todo anciano y achacoso. (actualización: Ya está anciano y achacoso, cree que es la mejor época)</span> 
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight text-right">
+            Cree en el Coco, en la brujería por internet, y en los amarres de conchitas sudadas.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Siempre juzga a los libros por sus portadas, <span class="opacity-40 text-lg">¿sino para qué pones una portada?.</span>
+        </div>
+
+        <div class="phrase-block text-3xl md:text-5xl font-extralight">
+            Es increíble que a veces se sienta tan mal por dentro pero por fuera la ropa negra le quede <span class="font-bold tracking-[0.3em]">DI-VI-NA.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight opacity-70">
+            De pequeño pensaba que las salchichas crecían en los árboles. Estúpido Disney.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight border border-white/10 p-6 rounded-xl bg-white/5">
+            Un día por error encontró porno masoquista de enanos brasileros con scat fist y orgía interracial dual penetration en Google, fueron las peores <span class="font-normal text-red-500">9 horas de su vida.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            En su libro <span class="italic text-white">“Me bebí hasta el agua del río Rocha y no me arrepiento”</span>, les habla sobre la importancia de la abstinencia alcohólica.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            No necesita estar borracho para tomar <span class="line-through opacity-40">pésimas</span> decisiones.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Cuando muera, planea dejar una nota críptica con un montón de pistas referentes a la ubicación de su fortuna secreta. <span class="block mt-4 text-lg opacity-50">TAL VEZ haya fortuna o TAL VEZ NO, pero la nota críptica ya está hecha.</span>
+        </div>
+
+        <div class="phrase-block text-3xl md:text-5xl font-extralight bg-white text-black p-8 rounded-3xl text-center">
+            "Todo lo hice en tu honor, <span class="font-bold">Sasha Gray</span>." <br>
+            <span class="text-xs opacity-50 mt-4 block uppercase tracking-widest">— Su futuro epitafio</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Una vez le gritaron desde un trufi “¡MARICA!”. Samuel les persiguió tan rápido como sus <span class="italic underline">tacones</span> se lo permitieron.
+        </div>
+
+        <div class="phrase-block text-xl md:text-2xl font-extralight opacity-60">
+            Todo lo que sabe del amor lo aprendió viendo <span class="text-white">“Sin Tetas No Hay Paraíso”.</span>
+        </div>
+
+        <div class="phrase-block text-2xl md:text-5xl font-extralight tracking-tighter">
+            Si fuera un caballo, alguien ya le habría llevado a la parte de atrás y le habría pegado un tiro.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            En sus ratos libres, practica canto para que le inviten a karaokes y pueda vender su cuerpo <span class="italic">por 3 cervezas y 2 shots.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-2xl font-extralight opacity-40">
+            Piensa que el Señorito Leoncio es un modelo a seguir.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Betty Pinzón lo rechazó por feo.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight text-gradient">
+            Una vez trataron de asaltarlo, y el ladrón terminó entregando todo lo que tenía.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Un día le puso harto locoto a su salchipapa porque no le picaba… <br>Hoy en día ese plato se conoce como <span class="text-orange-500 font-bold uppercase">Pique Macho.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Ha bebido tanto alcohol que cuando estornuda no contagia, <span class="uppercase font-bold underline">desinfecta.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-2xl font-extralight opacity-40">
+            Una ocasión estaba pelando mucho ají picante y luego fue a regar un arbolito. No es chiste, fue real.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Un día entró a una marcha feminista y salió con la camisa planchada.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight border-l-4 border-white pl-8">
+            Cuando se fue de su casa en Santa Cruz le dijo a su padre: <br><span class="text-2xl md:text-4xl">"Ahora tú eres el hombre de la casa". (Descansa en Paz Papá <3 )</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-2xl font-extralight opacity-50">
+            Se dice que no se refleja en ningún espejo, porque sólo puede haber un Samuel Terán en este mundo, o eso, o es un vampiro de esos de crespoculo.
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Le gusta el amor, siempre y cuando implique <span class="italic">más violencia que cariño.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight italic">
+            Cuando ve sangrar a alguien su lema es <span class="not-italic">“No pares, hay más de donde salió eso”.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Tiene el super poder de cambiar la luz de los semáforos con la mente <span class="opacity-30 text-lg">(a veces tarda un poquito).</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-3xl font-extralight">
+            Un día vio a WonderWoman, y alcanzó una epifanía. Luego se dio cuenta de que no fue una epifanía, sino una <span class="text-white font-bold">erección.</span>
+        </div>
+
+        <div class="phrase-block text-xl md:text-2xl font-extralight opacity-40">
+            Odia casi toda la música cochabambina principalmente porque son copias de éxitos vuetos cumbia.
+        </div>
+
+        <div class="phrase-block text-4xl md:text-6xl font-extralight tracking-tighter">
+            Si a Pxndx, Green Day, MCRomance, José Madero, LODVG, Bad Bunny, Calle 13 Residente, Cumbia Villera, Salsas, Vallenatos, Reggaeton, si a Cocha, si a Python, sí a tecnología, futbol moderado, deísmo. <span class="italic">No a covers copias, música chicha, regionalismo absurdo, religión exagerada.</span>
+        </div>
+
+        <div class="phrase-block mt-32 p-10 border border-white/20 rounded-3xl text-center bg-white/5 backdrop-blur-md">
+            <h3 class="text-sm tracking-widest opacity-50 mb-6 uppercase">Si usted disfrutó de esta bio, gracias! Por qué tengo página web? PORQUE QUIERO, Y PUEDO, Y PAGUÉ Y YA.</h3>
+            <p class="text-2xl font-light mb-8">Suscríbete a Samuel Terán Pro Plus Onlyfans.</p>
+            <div class="text-4xl font-bold mb-4">$14.95 <span class="text-sm font-light opacity-50">/ mensual</span></div>
+            <p class="text-xs opacity-40 uppercase tracking-tighter">(Ahora con 12% más barba, gratis)</p>
+            <button onclick="showMessage()" class="mt-8 px-8 py-3 bg-white text-black text-xs font-bold tracking-widest rounded-full hover:invert transition-all">COMPRAR AHORA</button>
+        </div>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script>
+        let scene, camera, renderer, stars, mainObj;
+
+        function showMessage() {
+            document.getElementById('custom-message').classList.add('active');
+        }
+
+        function closeMessage() {
+            document.getElementById('custom-message').classList.remove('active');
+        }
+
+        function initStars() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 5; // La cámara está en Z=5
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.body.appendChild(renderer.domElement);
+
+            // Luces cinematográficas para el "planeta"
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+            
+            const sunLight = new THREE.DirectionalLight(0xffffff, 1.5);
+            sunLight.position.set(5, 3, 5);
+            scene.add(sunLight);
+
+            // Estrellas de fondo
+            const starsGeometry = new THREE.BufferGeometry();
+            const starsCount = 4000;
+            const posArray = new Float32Array(starsCount * 3);
+            for(let i=0; i < starsCount * 3; i++) {
+                posArray[i] = (Math.random() - 0.5) * 20;
+            }
+            starsGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            stars = new THREE.Points(starsGeometry, new THREE.PointsMaterial({
+                size: 0.005, color: 0xffffff, transparent: true, opacity: 0.6
+            }));
+            scene.add(stars);
+
+            // Carga de obj1.glb (Tu Planeta)
+            const loader = new THREE.GLTFLoader();
+            loader.load('obj1.glb', (gltf) => {
+                mainObj = gltf.scene;
+                const scale = window.innerWidth < 768 ? 1.2 : 2.0;
+                mainObj.scale.set(scale, scale, scale);
+                // Posición inicial del planeta: un poco a la derecha para no tapar el texto central
+                mainObj.position.x = 1.5; 
+                scene.add(mainObj);
+            }, undefined, (error) => {
+                // Fallback si no hay glb: creamos una esfera (planeta genérico)
+                const geometry = new THREE.SphereGeometry(1, 32, 32);
+                const material = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.2 });
+                mainObj = new THREE.Mesh(geometry, material);
+                mainObj.position.x = 1.5;
+                scene.add(mainObj);
+            });
+
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(stars) {
+                stars.rotation.y += 0.0001;
+                stars.rotation.x += 0.00005;
+            }
+            if(mainObj) {
+                // Rotación planetaria constante
+                mainObj.rotation.y += 0.002;
+                mainObj.rotation.z += 0.001;
+                // Efecto de flotación sutil
+                mainObj.position.y = Math.sin(Date.now() * 0.0005) * 0.15;
+            }
+            renderer.render(scene, camera);
+        }
+
+        // Observer para revelación de frases
+        const observerOptions = { threshold: 0.2 };
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('visible');
+                }
+            });
+        }, observerOptions);
+
+        document.querySelectorAll('.phrase-block').forEach(block => {
+            observer.observe(block);
+        });
+
+        // Lógica de Scroll mejorada: ZOOM CONTROLADO
+        window.addEventListener('scroll', () => {
+            const winScroll = document.body.scrollTop || document.documentElement.scrollTop;
+            const height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+            const scrollPercent = winScroll / height;
+            
+            // Barra de progreso
+            document.getElementById("progress-bar").style.width = (scrollPercent * 100) + "%";
+            
+            if(mainObj) {
+                // El objeto avanza en Z pero se DETIENE en Z=2.5 (la cámara está en 5)
+                // Esto evita que lo atravieses.
+                const maxZ = 2.5;
+                mainObj.position.z = scrollPercent * maxZ;
+                
+                // Además, el planeta se mueve un poco hacia el centro conforme bajas
+                const isMobile = window.innerWidth < 768;
+                const startX = isMobile ? 0 : 1.5;
+                mainObj.position.x = startX - (scrollPercent * 0.5);
+            }
+
+            if(stars) {
+                stars.position.y = winScroll * 0.0003;
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = initStars;
+    </script>
+</body>
+</html>
