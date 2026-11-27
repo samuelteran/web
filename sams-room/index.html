@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Sam's Room</title>
+<link rel="modulepreload" href="lib/three.module.min.js">
+<link rel="modulepreload" href="lib/three.core.min.js">
+<link rel="preload" href="habitacion.glb" as="fetch" crossorigin>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; font-family: Georgia, 'Times New Roman', serif; color: #d8cfc0; }
+  canvas { display: block; filter: saturate(.72) sepia(.12) contrast(1.05); }
+  #inicio { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 5;
+            background: radial-gradient(ellipse at center, rgba(20,8,8,.85), #000 75%); padding: 16px; }
+  #inicio h1 { font-size: clamp(36px, 9vw, 96px); letter-spacing: .2em; margin: 0; color: #b8aa98; font-weight: normal;
+               text-shadow: 0 0 18px rgba(138,20,20,.6); animation: temblor 6s infinite; text-align: center; }
+  #inicio.cargando h1 { opacity: .35; }
+  /* viñeta y grano encima del render (más barato que un postproceso) */
+  #vineta { position: fixed; inset: 0; pointer-events: none; z-index: 2;
+            background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,.85) 100%); }
+  #grano { position: fixed; inset: -50%; pointer-events: none; z-index: 2; opacity: .09; animation: grano .4s steps(4) infinite; }
+  @keyframes grano { 0% { transform: translate(0,0) } 25% { transform: translate(-5%,3%) } 50% { transform: translate(4%,-4%) } 75% { transform: translate(-3%,-2%) } }
+  @keyframes temblor { 0%,92%,100% { transform: none } 93% { transform: translate(2px,-1px) } 95% { transform: translate(-2px,1px) } 97% { transform: translate(1px,1px) } }
+  /* ---- juego ---- */
+  #juego { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+  #objetivo { position: absolute; left: 18px; top: 14px; font-size: 15px; font-style: italic; opacity: .75; max-width: 60vw; }
+  #objetivo.nuevo { animation: aparecer 2.5s; }
+  #accion { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-size: 13px; letter-spacing: .08em;
+            opacity: 0; transition: opacity .2s; text-shadow: 0 0 6px #000; white-space: nowrap; }
+  #accion.visible { opacity: .85; }
+  #mensaje { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); max-width: min(720px, 86vw); text-align: center;
+             font-size: 18px; line-height: 1.45; padding: 10px 18px; background: rgba(0,0,0,.55); opacity: 0; transition: opacity .5s; }
+  #mensaje.visible { opacity: 1; }
+  #inventario { position: absolute; right: 18px; top: 14px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 45vw; }
+  #inventario span { font-size: 12px; padding: 4px 9px; border: 1px solid rgba(216,207,192,.35); background: rgba(0,0,0,.4); animation: aparecer 1.5s; }
+  #pista { position: absolute; left: 18px; top: 38px; font-size: 13px; opacity: 0; transition: opacity 1.5s; color: #c9a07a; max-width: 60vw; }
+  #pista.visible { opacity: .8; }
+  #ayuda { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); font-size: 12px; letter-spacing: .06em; opacity: 0; transition: opacity 1.5s; white-space: nowrap; }
+  #ayuda.visible { opacity: .55; }
+  #obtenido { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); z-index: 4; text-align: center; pointer-events: none; opacity: 0; }
+  #obtenido.visible { animation: desvanecer 3.6s forwards; }
+  #obtenido small { display: block; font-size: 11px; letter-spacing: .35em; opacity: .6; }
+  #obtenido b { display: block; font-size: 22px; font-weight: normal; letter-spacing: .12em; color: #e6d6b8; margin: 2px 0; }
+  #obtenido span { font-size: 13px; font-style: italic; opacity: .75; }
+  @keyframes desvanecer { 0% { opacity: 0 } 12% { opacity: 1 } 80% { opacity: 1 } 100% { opacity: 0 } }
+  #nota { position: fixed; inset: 0; z-index: 6; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.7); cursor: pointer; }
+  #nota.visible { display: flex; animation: aparecer .6s; }
+  #nota .papel { background: #d9cfb8; color: #2a2018; width: min(440px, 86vw); padding: 26px 30px; box-shadow: 0 0 40px #000; transform: rotate(-1.5deg);
+                 font-family: "Segoe Print", "Bradley Hand", cursive; background-image: radial-gradient(ellipse at 70% 80%, rgba(90,60,30,.25), transparent 60%); }
+  #nota h3 { margin: 0 0 12px; font-family: Georgia, serif; font-weight: normal; letter-spacing: .2em; font-size: 15px; opacity: .7; }
+  #nota p { margin: 0 0 10px; font-size: 15px; line-height: 1.45; }
+  #nota .borron { color: #6a1010; font-size: 17px; letter-spacing: .05em; filter: blur(.3px); }
+  #nota .cerrar { font-family: Georgia, serif; font-size: 11px; opacity: .5; text-align: right; margin: 14px 0 0; }
+  #btnUsar { display: none; }
+  #mira { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(220,210,190,.4); }
+  #candado, #final { position: fixed; inset: 0; z-index: 6; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.72); }
+  #candado.visible, #final.visible { display: flex; }
+  #candado .caja { background: #120b09; border: 1px solid #3a2a22; padding: 22px 26px; text-align: center; }
+  #candado .caja.mal { animation: sacudir .4s; }
+  .ruedas { display: flex; gap: 12px; justify-content: center; margin: 16px 0; }
+  .rueda { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .rueda span { font-size: 40px; width: 48px; padding: 4px 0; background: #050302; border: 1px solid #3a2a22; font-family: 'Courier New', monospace; }
+  .rueda span.activo { border-color: #8a1414; }
+  #candado button, #final button { background: #1d120e; color: #d8cfc0; border: 1px solid #4a3328; padding: 6px 14px; font-family: inherit; cursor: pointer; }
+  #candado .botones { display: flex; gap: 10px; justify-content: center; }
+  #candado .pista { font-size: 12px; opacity: .5; margin-top: 14px; }
+  #final { background: #000; flex-direction: column; text-align: center; animation: aparecer 3s; }
+  #final h2 { font-size: clamp(32px, 7vw, 72px); letter-spacing: .2em; font-weight: normal; color: #b8aa98; margin: 0 0 .4em; }
+  #final p { opacity: .75; }
+  @keyframes aparecer { from { opacity: 0 } to { opacity: 1 } }
+  @keyframes sacudir { 0%,100% { transform: none } 20% { transform: translateX(-8px) } 40% { transform: translateX(8px) } 60% { transform: translateX(-5px) } 80% { transform: translateX(5px) } }
+  @media (pointer: coarse) {
+    #btnUsar { display: block; position: absolute; right: 24px; bottom: 40px; width: 74px; height: 74px; border-radius: 50%; pointer-events: auto;
+               border: 2px solid rgba(220,210,190,.3); background: rgba(0,0,0,.35); color: #d8cfc0; font-family: inherit; z-index: 5; opacity: .5; transition: all .2s; }
+    #btnUsar.listo { opacity: 1; border-color: rgba(230,200,160,.9); box-shadow: 0 0 18px rgba(230,180,120,.35); }
+  }
+  #mira.activa { width: 12px; height: 12px; margin: -7px 0 0 -7px; background: transparent; border: 1px solid rgba(230,215,190,.8); transition: all .15s; }
+  body.susto canvas { animation: temblar .08s infinite; }
+  body.susto #vineta { background: radial-gradient(ellipse at center, rgba(120,0,0,.15) 20%, rgba(90,0,0,.95) 100%); }
+  @keyframes temblar { 0% { transform: translate(6px,-4px) } 50% { transform: translate(-6px,5px) } 100% { transform: translate(4px,3px) } }
+  #pausa, #tuto { position: fixed; inset: 0; z-index: 6; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.8); padding: 16px; }
+  #pausa.visible, #tuto.visible { display: flex; animation: aparecer .35s; }
+  #pausa .panel, #tuto .panel { background: linear-gradient(#140c0a, #0a0605); border: 1px solid #3a2620; box-shadow: 0 0 60px rgba(120,20,10,.25), inset 0 0 30px #000;
+                                width: min(420px, 92vw); padding: 24px 26px; box-sizing: border-box; text-align: center; }
+  #pausa h2, #tuto h3 { font-weight: normal; letter-spacing: .35em; color: #c7b6a0; margin: 0 0 16px; font-size: 22px; }
+  #tuto h3 { font-size: 16px; }
+  .pestanas { display: flex; justify-content: center; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid #2c1d18; }
+  .pestanas button { background: none; border: none; color: #8a7a68; font-family: inherit; font-size: 14px; letter-spacing: .12em; padding: 6px 14px; cursor: pointer; border-bottom: 2px solid transparent; }
+  .pestanas button.activa { color: #e0d2bd; border-bottom-color: #8a1414; }
+  #pausa label { display: flex; align-items: center; gap: 14px; margin: 12px 0; font-size: 14px; text-align: left; }
+  #pausa label span { width: 96px; opacity: .85; }
+  #pausa input[type=range] { flex: 1; accent-color: #8a1414; height: 22px; }
+  #pausa section p { font-size: 13px; line-height: 1.6; text-align: left; margin: 4px 0 10px; opacity: .85; }
+  #pausa section h4 { text-align: left; margin: 10px 0 2px; font-weight: normal; letter-spacing: .15em; font-size: 12px; color: #a8957e; }
+  #pausa section .nota { font-style: italic; opacity: .6; }
+  #pausa .botones { display: flex; gap: 12px; justify-content: center; margin-top: 18px; }
+  #pausa button:not(.pestanas button), #final button { background: #1d120e; color: #d8cfc0; border: 1px solid #4a3328; padding: 9px 22px; font-family: inherit; cursor: pointer; font-size: 15px; transition: background .2s, border-color .2s; }
+  #pausa button:not(.pestanas button):hover, #final button:hover { background: #2b1812; border-color: #8a1414; }
+  #pausa button.principal { border-color: #8a1414; }
+  #tuto .fila { display: flex; gap: 14px; align-items: center; text-align: left; margin: 12px 0; font-size: 14px; line-height: 1.4; }
+  #tuto .ico { min-width: 70px; text-align: center; font-size: 13px; letter-spacing: .08em; padding: 6px 4px; border: 1px solid #4a3328; color: #e0d2bd; }
+  #tuto .seguir { margin: 18px 0 0; font-size: 12px; letter-spacing: .25em; opacity: .55; animation: latir 2s infinite; }
+  @keyframes latir { 0%,100% { opacity: .3 } 50% { opacity: .8 } }
+  #btnPausa { display: none; }
+  @media (pointer: coarse) {
+    #objetivo, #pista { max-width: calc(50vw - 46px); }
+    #inventario { max-width: calc(50vw - 46px); }
+    #btnPausa { display: block; position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 5; background: rgba(0,0,0,.35);
+                color: #d8cfc0; border: 1px solid rgba(220,210,190,.3); border-radius: 6px; padding: 4px 12px; font-size: 13px; }
+  }
+  #tactil { display: none; }
+  /* ---- celular / pantallas chicas ---- */
+  @media (max-width: 700px), (max-height: 480px) {
+    #objetivo { font-size: 13px; left: 12px; top: 10px; max-width: 55vw; }
+    #pista { font-size: 12px; left: 12px; top: 30px; max-width: 55vw; }
+    #inventario { right: 10px; top: 10px; gap: 5px; max-width: 42vw; }
+    #inventario span { font-size: 11px; padding: 3px 6px; }
+    #mensaje { font-size: 15px; bottom: 26vh; padding: 8px 12px; max-width: 80vw; }
+    #ayuda { white-space: normal; width: 80vw; text-align: center; bottom: 12px; }
+    #obtenido b { font-size: 18px; }
+    #obtenido { top: 58%; width: 80vw; }
+    .rueda span { font-size: 32px; width: 40px; }
+    .rueda button { padding: 8px 12px; font-size: 16px; }
+    #candado .caja { padding: 16px 14px; max-width: 92vw; box-sizing: border-box; }
+    #nota .papel { padding: 18px 20px; }
+    #nota p { font-size: 14px; }
+  }
+  @media (pointer: coarse) and (orientation: landscape) {
+    #mensaje { bottom: 8vh; max-width: 55vw; }
+  }
+  @media (pointer: coarse) {
+    #tactil { display: block; position: fixed; inset: 0; z-index: 3; }
+    #palanca { position: absolute; left: 28px; bottom: 34px; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(220,210,190,.28);
+               background: radial-gradient(circle, rgba(220,210,190,.06), transparent 70%); transition: opacity .2s; opacity: .55; }
+    #palanca::after { content: 'MOVER'; position: absolute; left: 0; right: 0; bottom: -20px; text-align: center; font-size: 10px; letter-spacing: .3em; opacity: .6; }
+    #palanca.activa { opacity: 1; }
+    #palanca.activa::after { display: none; }
+    #perilla { position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 50%; background: rgba(230,215,190,.35); box-shadow: 0 0 12px rgba(0,0,0,.6); }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./lib/three.module.min.js",
+  "three/addons/": "./lib/addons/"
+} }
+</script>
+</head>
+<body>
+<div id="inicio" class="cargando"><h1>SAM'S ROOM</h1></div>
+<div id="vineta"></div>
+<canvas id="grano" width="256" height="256"></canvas>
+<div id="tactil"><div id="palanca"><div id="perilla"></div></div></div>
+<button id="btnPausa" aria-label="Pausa">❚❚</button>
+<div id="pausa"><div class="panel">
+  <h2>PAUSA</h2>
+  <div class="pestanas"><button data-p="ajustes" class="activa">Ajustes</button><button data-p="controles">Controles</button></div>
+  <section id="p-ajustes">
+    <label><span>Brillo</span><input id="ajBrillo" type="range" min="0.6" max="1.8" step="0.05"></label>
+    <label><span>Sensibilidad</span><input id="ajSens" type="range" min="0.4" max="2" step="0.05"></label>
+    <label><span>Música</span><input id="ajMusica" type="range" min="0" max="1" step="0.05"></label>
+    <label><span>Efectos</span><input id="ajEfectos" type="range" min="0" max="1" step="0.05"></label>
+  </section>
+  <section id="p-controles" hidden>
+    <h4>Computadora</h4>
+    <p><b>W A S D</b> caminar · <b>Shift</b> correr · <b>ratón</b> mirar · <b>E</b> o <b>clic</b> examinar · <b>Esc</b> pausa</p>
+    <h4>Celular</h4>
+    <p><b>pulgar izquierdo</b> caminar (a fondo corre) · <b>deslizar a la derecha</b> mirar · <b>tocar</b> o <b>USAR</b> examinar</p>
+    <p class="nota">Camina contra la silla, el cesto, el basurero o la pelota para empujarlos.</p>
+  </section>
+  <div class="botones"><button id="continuar" class="principal">Continuar</button><button id="reiniciar">Reiniciar</button></div>
+</div></div>
+<div id="tuto"><div class="panel"><h3>CÓMO JUGAR</h3><div class="filas"></div><p class="seguir">toca para empezar</p></div></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
