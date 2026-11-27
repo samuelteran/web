@@ -12,13 +12,22 @@ const CUARTO = { x0: -1.51, x1: 1.51, z0: -2.11, z1: 2.11 }; // interior (three:
 const RADIO = 0.17;          // radio del jugador
 const OJOS = 1.48;           // altura de la vista
 const VEL = 1.25, VEL_CORRER = 2.3;
-const ajustes = { brillo: 1, sensibilidad: 1 };
+const ajustes = { brillo: 1, sensibilidad: 1, calidad: 'auto' };
+// Celular: sin antialias por hardware (es lo más caro en pantallas de alta densidad), sin filtros CSS
+// sobre el lienzo y con la sombra del foco recalculada cada pocos cuadros.
+const ES_MOVIL = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const CALIDADES = {
+  alta: { prMax: 2, prIni: 1, sombraFoco: true, sombraCada: 1, polvo: 280 },
+  media: { prMax: 1.25, prIni: 0.75, sombraFoco: true, sombraCada: 3, polvo: 140 },
+  baja: { prMax: 0.85, prIni: 0.7, sombraFoco: false, sombraCada: 6, polvo: 50 },
+};
 try { Object.assign(ajustes, JSON.parse(localStorage.getItem('samsroom_ajustes') || '{}')); } catch (e) { }
 const guardarAjustes = () => { try { localStorage.setItem('samsroom_ajustes', JSON.stringify(ajustes)); } catch (e) { } };
 
 // ---------------------------------------------------------------- render
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: !ES_MOVIL, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1));
+if (ES_MOVIL) document.body.classList.add('movil');
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -118,17 +127,34 @@ function moverPolvo(dt, brillo) {
 }
 
 // resolución adaptable: más nítido si el equipo va sobrado, más liviano si le cuesta
-const resolucion = { pr: Math.min(devicePixelRatio, 1), max: Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2), acum: 0, cuadros: 0 };
+const resolucion = { pr: 1, max: 1, nivel: 'alta', acum: 0, cuadros: 0, lentos: 0, cuadro: 0 };
+function aplicarCalidad(nivel) {
+  const c = CALIDADES[nivel];
+  resolucion.nivel = nivel;
+  resolucion.max = Math.min(devicePixelRatio, c.prMax);
+  resolucion.pr = Math.min(resolucion.max, c.prIni * Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(resolucion.pr);
+  if (luzFoco.castShadow !== c.sombraFoco) { luzFoco.castShadow = c.sombraFoco; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }); }
+  luzFoco.shadow.autoUpdate = false; luzFoco.shadow.needsUpdate = true;
+  polvo.pts.geometry.setDrawRange(0, c.polvo);
+}
 function ajustarResolucion(dt) {
+  // sombra del foco: se recalcula cada N cuadros (el foco se mece despacio, no se nota)
+  if (luzFoco.castShadow && ++resolucion.cuadro % CALIDADES[resolucion.nivel].sombraCada === 0) luzFoco.shadow.needsUpdate = true;
   resolucion.acum += dt; resolucion.cuadros++;
-  if (resolucion.acum < 2.5) return;
+  if (resolucion.acum < 2) return;
   const medio = resolucion.acum / resolucion.cuadros;
   resolucion.acum = 0; resolucion.cuadros = 0;
   let pr = resolucion.pr;
-  if (medio < 1 / 52 && pr < resolucion.max) pr = Math.min(resolucion.max, pr + 0.25);
-  else if (medio > 1 / 26 && pr > 0.6) pr = Math.max(0.6, pr - 0.2);
+  if (medio < 1 / 52 && pr < resolucion.max) pr = Math.min(resolucion.max, pr + 0.15);
+  else if (medio > 1 / 30) pr = Math.max(0.55, pr - 0.15);
   if (pr !== resolucion.pr) { resolucion.pr = pr; renderer.setPixelRatio(pr); }
+  // en automático: si va lento aun con la resolución al mínimo, baja un nivel de calidad
+  if (ajustes.calidad === 'auto' && medio > 1 / 28 && pr <= 0.6) {
+    if (++resolucion.lentos >= 2 && resolucion.nivel !== 'baja') { aplicarCalidad(resolucion.nivel === 'alta' ? 'media' : 'baja'); resolucion.lentos = 0; }
+  } else resolucion.lentos = 0;
 }
+aplicarCalidad(ajustes.calidad === 'auto' ? (ES_MOVIL ? 'media' : 'alta') : ajustes.calidad);
 
 // grano de película: textura de ruido fija que se mueve por CSS
 {
@@ -269,6 +295,14 @@ const deslizador = (id, clave) => {
   el.addEventListener('input', () => { ajustes[clave] = +el.value; controles.pointerSpeed = ajustes.sensibilidad; guardarAjustes(); });
 };
 deslizador('ajBrillo', 'brillo');
+{
+  const sel = document.getElementById('ajCalidad');
+  sel.value = ajustes.calidad;
+  sel.addEventListener('change', () => {
+    ajustes.calidad = sel.value; guardarAjustes();
+    aplicarCalidad(sel.value === 'auto' ? (ES_MOVIL ? 'media' : 'alta') : sel.value);
+  });
+}
 deslizador('ajSens', 'sensibilidad');
 for (const [id, clave] of [['ajMusica', 'musica'], ['ajEfectos', 'efectos']]) {
   const el = document.getElementById(id);

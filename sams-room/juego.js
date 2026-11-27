@@ -189,6 +189,11 @@ export function crearJuego(ctx) {
     basurero: () => { empujar('basurero', 0.9); decir('Papeles arrugados. Todos dicen lo mismo: «déjame entrar».'); },
     diana: () => decir('Faltan todos los dardos. Los agujeros apuntan al centro… y a la puerta.'),
     mapaMundo: () => decir('Alguien rayó todos los continentes menos uno.'),
+    notaSam: () => leer('Nota en la pared', [
+      'Bienvenido a mi habitación, de hecho, es así en la vida real. Si estás aquí, es porque te encerré.',
+      'Trata de salir, busca la manera, yo debo estar bebiendo por ahí.',
+      '<span style="display:block;text-align:right">-Sam</span>',
+    ]),
     mapaCiudad: () => decir('Un mapa de la ciudad. Tu calle está tachada.'),
     poster: () => decir('Plano de Cochabamba. Hay una X roja… justo sobre esta casa.'),
     silla: () => { empujar('silla_verde', 0.8); decir(variar('silla', ['La silla está tibia, como si alguien se acabara de levantar.', 'Sigue tibia.'])); },
@@ -205,7 +210,7 @@ export function crearJuego(ctx) {
     [/^caja_carton0$/, 'caja0', 'caja con candado'], [/^caja_carton1$/, 'caja1', 'caja'], [/^caja_carton[234]$/, 'cajaAlta', 'cajas'],
     [/^librero$/, 'librero', 'librero'], [/^pelota$/, 'pelota', 'pelota'], [/^cesto/, 'cesto', 'cesto de ropa'],
     [/^basurero$/, 'basurero', 'basurero'], [/^diana$/, 'diana', 'diana'], [/^mapa_mundo$/, 'mapaMundo', 'mapa'],
-    [/^mapa_ciudad$/, 'mapaCiudad', 'mapa'], [/^poster/, 'poster', 'póster'], [/^silla/, 'silla', 'silla'],
+    [/^portapapeles$/, 'notaSam', 'nota'], [/^mapa_ciudad$/, 'mapaCiudad', 'mapa'], [/^poster/, 'poster', 'póster'], [/^silla/, 'silla', 'silla'],
     [/^mesa2$/, 'mesaRoja', 'mesa'], [/^ventana_/, 'ventana', 'ventana'], [/^colchon/, 'colchon', 'colchón'],
   ];
   function regla(obj) {
@@ -268,7 +273,9 @@ export function crearJuego(ctx) {
   const nota = $(`<div id="nota"><div class="papel"><h3></h3><div class="texto"></div><p class="cerrar">${TACTIL ? 'toca para cerrar' : 'E · clic para cerrar'}</p></div></div>`);
   document.body.appendChild(nota);
   let notaAbierta = 0;
+  let notaTitulo = '';
   function leer(titulo, parrafos) {
+    notaTitulo = titulo;
     ctx.sonido?.papel();
     ui = 'nota'; notaAbierta = performance.now();
     nota.querySelector('h3').textContent = titulo;
@@ -279,7 +286,7 @@ export function crearJuego(ctx) {
   function cerrarNota() {
     if (ui !== 'nota' || performance.now() - notaAbierta < 300) return;
     ui = null; nota.classList.remove('visible'); ctx.pausar(false);
-    if (!conteo.diario) { conteo.diario = 1; decir('El 13 de noviembre… lo dejaste entrar.'); }
+    if (notaTitulo === 'Diario' && !conteo.diario) { conteo.diario = 1; decir('El 13 de noviembre… lo dejaste entrar.'); }
   }
   nota.addEventListener('click', cerrarNota);
   addEventListener('keydown', (e) => { if (ui === 'nota' && /^(KeyE|Escape|Enter|Space)$/.test(e.code)) cerrarNota(); });

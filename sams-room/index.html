@@ -90,6 +90,10 @@
   #pausa label { display: flex; align-items: center; gap: 14px; margin: 12px 0; font-size: 14px; text-align: left; }
   #pausa label span { width: 96px; opacity: .85; }
   #pausa input[type=range] { flex: 1; accent-color: #8a1414; height: 22px; }
+  #pausa select { flex: 1; background: #1d120e; color: #d8cfc0; border: 1px solid #4a3328; padding: 6px; font-family: inherit; font-size: 14px; }
+  /* celular: sin filtros CSS sobre el lienzo ni grano animado (son caros en el teléfono) */
+  body.movil canvas { filter: none; }
+  body.movil #grano { display: none; }
   #pausa section p { font-size: 13px; line-height: 1.6; text-align: left; margin: 4px 0 10px; opacity: .85; }
   #pausa section h4 { text-align: left; margin: 10px 0 2px; font-weight: normal; letter-spacing: .15em; font-size: 12px; color: #a8957e; }
   #pausa section .nota { font-style: italic; opacity: .6; }
@@ -156,6 +160,9 @@
   <div class="pestanas"><button data-p="ajustes" class="activa">Ajustes</button><button data-p="controles">Controles</button></div>
   <section id="p-ajustes">
     <label><span>Brillo</span><input id="ajBrillo" type="range" min="0.6" max="1.8" step="0.05"></label>
+    <label><span>Calidad</span><select id="ajCalidad">
+      <option value="auto">Automática</option><option value="alta">Alta</option><option value="media">Media (celular)</option><option value="baja">Baja (más fluido)</option>
+    </select></label>
     <label><span>Sensibilidad</span><input id="ajSens" type="range" min="0.4" max="2" step="0.05"></label>
     <label><span>Música</span><input id="ajMusica" type="range" min="0" max="1" step="0.05"></label>
     <label><span>Efectos</span><input id="ajEfectos" type="range" min="0" max="1" step="0.05"></label>
