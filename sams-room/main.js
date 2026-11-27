@@ -221,6 +221,8 @@ new GLTFLoader().load('habitacion.glb', async (gltf) => {
     if (/^foco_/.test(o.name)) piezasFoco.push(o);
     if (o.userData && o.userData.colision === 1) {
       const b = new THREE.Box3().setFromObject(o);
+      // la mesa roja: te bloquea a ti, pero el cesto y la pelota caben debajo (solo choca la tabla de arriba)
+      if (o.name === 'mesa2') b.min.y = Math.max(b.min.y, b.max.y - 0.09);
       if (b.min.y < 1.2) cajas.push(b);
     }
   });
